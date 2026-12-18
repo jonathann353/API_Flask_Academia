@@ -43,7 +43,9 @@ def supabase() -> Client:
     return _supabase
 
 
-logging.basicConfig(level=logging.WARNING)
+logging.basicConfig(level=logging.WARNING, force=True)
+for _nome in ("httpx", "httpcore", "hpack"):
+    logging.getLogger(_nome).setLevel(logging.WARNING)
 
 # -------------------------------------------
 # Função utilitária
