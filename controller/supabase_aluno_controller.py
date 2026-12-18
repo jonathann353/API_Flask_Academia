@@ -25,10 +25,6 @@ MY_APP = Blueprint('MY_APP', __name__)
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
-print("🔍 DEBUG:")
-print("URL =", SUPABASE_URL)
-print("KEY começa com =", SUPABASE_KEY[:10] if SUPABASE_KEY else None)
-print("KEY tamanho =", len(SUPABASE_KEY) if SUPABASE_KEY else None)
 
 if not SUPABASE_URL or not SUPABASE_KEY:
     print("❌ ERRO: SUPABASE_URL ou SUPABASE_KEY não foram definidas!")
@@ -47,7 +43,7 @@ def supabase() -> Client:
     return _supabase
 
 
-logging.basicConfig(level=logging.DEBUG)
+logging.basicConfig(level=logging.WARNING)
 
 # -------------------------------------------
 # Função utilitária
