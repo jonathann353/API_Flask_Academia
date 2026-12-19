@@ -89,7 +89,7 @@ def senha_confere(password, stored):
 # -------------------------------------------
 ROTAS_PUBLICAS = {'/login', '/register'}
 
-@MY_APP.before_request
+@MY_APP.before_app_request
 def exigir_api_key():
     if request.path in ROTAS_PUBLICAS:
         return None
