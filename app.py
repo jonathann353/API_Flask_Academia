@@ -15,7 +15,7 @@ def create_app():
         app.json.sort_keys = False  # Desativa a ordem alfabética de exibição do JSON
 
         # Configuração da chave secreta para JWT
-        app.config["JWT_SECRET_KEY"] = os.getenv("JWT_SECRET_KEY", "banana")  # Defina uma chave secreta segura
+        app.config["JWT_SECRET_KEY"] = os.environ["JWT_SECRET_KEY"]
         jwt = JWTManager(app)  # Inicializando o gerenciador de JWT
 
         return app
@@ -29,4 +29,4 @@ def create_app():
 app = create_app()
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=os.getenv('FLASK_DEBUG') == 'True')

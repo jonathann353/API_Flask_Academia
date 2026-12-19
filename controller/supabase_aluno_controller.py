@@ -83,6 +83,22 @@ def senha_confere(password, stored):
     return False
 
 
+
+# -------------------------------------------
+# 🔐 Autenticação ERP -> API (chave compartilhada)
+# -------------------------------------------
+ROTAS_PUBLICAS = {'/login', '/register'}
+
+@MY_APP.before_request
+def exigir_api_key():
+    if request.path in ROTAS_PUBLICAS:
+        return None
+    chave_esperada = os.getenv("API_FLASK_KEY", "")
+    chave_recebida = request.headers.get("X-API-Key", "")
+    if not chave_esperada or not hmac.compare_digest(chave_recebida, chave_esperada):
+        return jsonify({'message': 'Não autorizado'}), 401
+    return None
+
 # ============================================================
 # 🚀 ROTAS
 # ============================================================
