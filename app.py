@@ -1,6 +1,5 @@
 from flask import Flask
 import logging
-from flask_jwt_extended import JWTManager
 from controller.supabase_aluno_controller import MY_APP  # Certifique-se de que o import está correto
 import os
 
@@ -14,10 +13,6 @@ def create_app():
 
         # Configuração do JSON
         app.json.sort_keys = False  # Desativa a ordem alfabética de exibição do JSON
-
-        # Configuração da chave secreta para JWT
-        app.config["JWT_SECRET_KEY"] = os.environ["JWT_SECRET_KEY"]
-        jwt = JWTManager(app)  # Inicializando o gerenciador de JWT
 
         return app
 

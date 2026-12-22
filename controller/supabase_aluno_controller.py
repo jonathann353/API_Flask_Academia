@@ -1,21 +1,10 @@
-from dotenv import load_dotenv
 from flask import request, jsonify
-from functools import wraps
 from flask import Blueprint
-from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
-from werkzeug.security import generate_password_hash
-from werkzeug.security import check_password_hash
-from hashlib import sha256, pbkdf2_hmac
-import base64
 import hmac
-import secrets
-import string
 from supabase import create_client, Client
 import logging
 from datetime import datetime, timedelta
 from random import randint
-import uuid
-import jwt
 import os
 import re
 import sys
@@ -61,38 +50,11 @@ def validar_campos(campos, dados):
     return True, None
 
 
-def hash_senha(password):
-    """Hash no mesmo formato do Django (pbkdf2_sha256), para o login do ERP conferir."""
-    iterations = 1000000
-    salt = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(22))
-    digest = pbkdf2_hmac('sha256', password.encode(), salt.encode(), iterations)
-    return f"pbkdf2_sha256${iterations}${salt}${base64.b64encode(digest).decode()}"
-
-
-def senha_confere(password, stored):
-    if stored.startswith('pbkdf2_sha256$'):
-        try:
-            _, iterations, salt, esperado = stored.split('$', 3)
-            digest = pbkdf2_hmac('sha256', password.encode(), salt.encode(), int(iterations))
-            return hmac.compare_digest(base64.b64encode(digest).decode(), esperado)
-        except (ValueError, TypeError):
-            return False
-    if len(stored) == 64:
-        # Hash antigo em SHA-256 puro
-        return hmac.compare_digest(sha256(password.encode()).hexdigest(), stored)
-    return False
-
-
-
 # -------------------------------------------
 # 🔐 Autenticação ERP -> API (chave compartilhada)
 # -------------------------------------------
-ROTAS_PUBLICAS = {'/login', '/register'}
-
 @MY_APP.before_app_request
 def exigir_api_key():
-    if request.path in ROTAS_PUBLICAS:
-        return None
     chave_esperada = os.getenv("API_FLASK_KEY", "")
     chave_recebida = request.headers.get("X-API-Key", "")
     if not chave_esperada or not hmac.compare_digest(chave_recebida, chave_esperada):
@@ -102,28 +64,6 @@ def exigir_api_key():
 # ============================================================
 # 🚀 ROTAS
 # ============================================================
-
-@MY_APP.route('/criar_administrador', methods=['POST'])
-def criar_administrador():
-    try:
-        adm = request.json
-        campos_obrigatorios = ['username', 'password']
-        valido, mensagem = validar_campos(campos_obrigatorios, adm)
-        if not valido:
-            return jsonify(message=mensagem), 400
-
-        password = adm["password"]
-        hash_senha_valor = hash_senha(password)
-
-        response = supabase().table('administrativo').insert({
-            'username': adm['username'],
-            'password': hash_senha_valor
-        }).execute()
-
-        return jsonify(message='Administrador criado com sucesso'), 200
-    except Exception as err:
-        logger.exception('Erro interno na rota %s', request.path)
-        return jsonify(message='Erro interno do servidor'), 500
 
 
 @MY_APP.route('/listar/aluno', methods=['GET'])
@@ -653,84 +593,6 @@ def deletar_Aluno(id):
         logger.exception('Erro interno na rota %s', request.path)
         return jsonify({'message': 'Erro interno do servidor'}), 500
 
-
-# Login
-@MY_APP.route('/login', methods=['POST'])
-def login_user():
-    try:
-        login_data = request.get_json()
-
-        username = login_data.get('username')
-        password = login_data.get('password')
-
-        if not username or not password:
-            return jsonify({'message': 'Campos obrigatórios'}), 400
-
-        response = supabase().table("auth_user").select("*").eq("username", username).execute()
-        user = response.data
-
-        if not user:
-            return jsonify({'message': 'Usuário ou senha incorretos'}), 401
-
-        hashed_password_from_db = user[0]['password']
-        if not senha_confere(password, hashed_password_from_db):
-            return jsonify({'message': 'Usuário ou senha incorretos'}), 401
-
-        access_token = create_access_token(identity=username, expires_delta=timedelta(hours=2))
-        return jsonify({'access_token': access_token}), 200
-
-    except Exception as err:
-        logger.exception('Erro interno na rota %s', request.path)
-        return jsonify({'message': 'Erro interno do servidor'}), 500
-
-
-# Registrar usuário
-@MY_APP.route('/register', methods=['POST'])
-def register_user():
-    try:
-        data = request.get_json()
-
-        username = data.get('username')
-        email = data.get('email')
-        password = data.get('password')
-
-        if not username or not email or not password:
-            return jsonify({"error": "Campos obrigatórios"}), 400
-
-        existing = supabase().table("auth_user").select("*").eq("username", username).execute()
-        if existing.data:
-            return jsonify({"error": "Usuário já existe"}), 409
-
-        hashed_password = hash_senha(password)
-
-        response = supabase().table("auth_user").insert({
-            "username": username,
-            "email": email,
-            "password": hashed_password,
-            "is_superuser": False,
-            "is_staff": False,
-            "is_active": True,
-            "first_name": data.get("first_name", ""),
-            "last_name": data.get("last_name", ""),
-            "date_joined": datetime.now().isoformat()
-        }).execute()
-
-        return jsonify({'message': 'Usuário criado'}), 200
-
-    except Exception as err:
-        logger.exception('Erro interno na rota %s', request.path)
-        return jsonify({'message': 'Erro interno do servidor'}), 500
-
-
-@MY_APP.route('/logado', methods=['GET'])
-@jwt_required()
-def protected():
-    try:
-        user = get_jwt_identity()
-        return jsonify(f'Logado como: {user}'), 200
-    except Exception as err:
-        logger.exception('Erro interno na rota %s', request.path)
-        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 @MY_APP.route('/agendamento/do/instrutor/<int:cod_instrutor>', methods=['POST'])
 def salvar_agendamento(cod_instrutor):
