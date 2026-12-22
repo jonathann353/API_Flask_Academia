@@ -42,6 +42,8 @@ logger = logging.getLogger(__name__)
 # Função utilitária
 # -------------------------------------------
 def validar_campos(campos, dados):
+    if not isinstance(dados, dict):
+        return False, 'Corpo JSON inválido'
     for campo in campos:
         if campo not in dados:
             return False, f"Campo obrigatório: {campo}"
@@ -71,14 +73,14 @@ def listar_Aluno():
         if response.data:
             lista_alunos = [
                 {
-                    'cod_aluno': aluno['cod_aluno'],
-                    'nome': aluno['nome'],
-                    'sobrenome': aluno['sobrenome'],
+                    'cod_aluno': aluno.get('cod_aluno'),
+                    'nome': aluno.get('nome'),
+                    'sobrenome': aluno.get('sobrenome'),
                     'documento': aluno.get('documento'),
-                    'email': aluno['email'],
-                    'telefone': aluno['telefone'],
-                    'Cod_instrutor': aluno['Cod_instrutor'],
-                    'status': aluno['status'],
+                    'email': aluno.get('email'),
+                    'telefone': aluno.get('telefone'),
+                    'Cod_instrutor': aluno.get('Cod_instrutor'),
+                    'status': aluno.get('status'),
                     'data_nascimento': aluno.get('data_nascimento'),
                     'sexo': aluno.get('sexo'),
                     'foto': aluno.get('foto')  # ✅ Adicionada a foto
@@ -94,16 +96,15 @@ def listar_Aluno():
 def listar_Instrutor():
     try:
         response = supabase().table('instrutor').select("*").execute()
-        if response.data:
-            lista_instrutor = [
-                {
-                    'cod_instrutor': instrutor['cod_instrutor'],
-                    'nome': instrutor['nome'],
-                    'num_confef': instrutor['num_confef'],
-                    'telefone': instrutor['telefone'],
-                    'funcao': instrutor['funcao']
-                } for instrutor in response.data
-            ]
+        lista_instrutor = [
+            {
+                'cod_instrutor': instrutor.get('cod_instrutor'),
+                'nome': instrutor.get('nome'),
+                'num_confef': instrutor.get('num_confef'),
+                'telefone': instrutor.get('telefone'),
+                'funcao': instrutor.get('funcao')
+            } for instrutor in (response.data or [])
+        ]
         return jsonify(mensagem='lista de instrutor', dados=lista_instrutor), 200
     except Exception as err:
         logger.exception('Erro interno na rota %s', request.path)
@@ -113,7 +114,7 @@ def listar_Instrutor():
 @MY_APP.route('/inserir/aluno', methods=['POST'])
 def inserir_Aluno():
     try:
-        aluno = request.json
+        aluno = request.get_json(silent=True) or {}
 
         campos_obrigatorios = [
             'nome', 'sobrenome', 'documento', 'email',
@@ -146,7 +147,7 @@ def inserir_Aluno():
             'nome': aluno["nome"],
             'sobrenome': aluno["sobrenome"],
             'documento': documento_limpo,
-            'email': aluno['email'],
+            'email': aluno.get('email'),
             'telefone': aluno["telefone"],
             'Cod_instrutor': aluno.get('Cod_instrutor'),
             'status': status_str,
@@ -169,14 +170,14 @@ def buscar_Aluno(id):
 
         if response.data:
             aluno = [{
-                'cod_aluno': a['cod_aluno'],
-                'nome': a['nome'],
-                'sobrenome': a['sobrenome'],
+                'cod_aluno': a.get('cod_aluno'),
+                'nome': a.get('nome'),
+                'sobrenome': a.get('sobrenome'),
                 'documento': a.get('documento'),
-                'email': a['email'],
-                'telefone': a['telefone'],
-                'Cod_instrutor': a['Cod_instrutor'],
-                'status': a['status'],
+                'email': a.get('email'),
+                'telefone': a.get('telefone'),
+                'Cod_instrutor': a.get('Cod_instrutor'),
+                'status': a.get('status'),
                 'data_nascimento': a.get('data_nascimento'),
                 'sexo': a.get('sexo'),
                 'foto': a.get('foto')  # ✅ Adicionada a foto
@@ -202,10 +203,8 @@ def detalhes_Treino_Aluno(id):
         nome_aluno = response_aluno.data[0]['nome']
 
         response_treino = supabase().table('treino').select('*').eq('cod_aluno', id).execute()
-        if not response_treino.data:
-            return jsonify(message='Treinos não encontrados'), 404
-
-        treinos = response_treino.data
+        # Aluno existe sem treino: colecao vazia valida, nao erro.
+        treinos = response_treino.data or []
         resultado = []
 
         for treino in treinos:
@@ -262,7 +261,7 @@ def detalhes_Treino_Aluno(id):
 @MY_APP.route('/atualizar/exercicio/<int:cod_exercicio>', methods=['PUT'])
 def atualizar_exercicio(cod_exercicio):
     try:
-        dados = request.json
+        dados = request.get_json(silent=True) or {}
 
         campos_permitidos = [
             'nome_exercicio', 'serie', 'repeticoes',
@@ -290,7 +289,7 @@ def atualizar_exercicio(cod_exercicio):
 @MY_APP.route('/criar/treino/aluno', methods=['POST'])
 def criar_treino_aluno():
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         obrig = ['tipo_treino', 'cod_aluno', 'cod_instrutor', 'data_inicio', 'dia_semana']
 
         for c in obrig:
@@ -328,9 +327,11 @@ def criar_treino_aluno():
 @MY_APP.route('/criar/exercicio/treino', methods=['POST'])
 def criar_exercicio_treino():
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
 
         lista = data["exercicios"] if "exercicios" in data else [data]
+        if not isinstance(lista, list) or not lista:
+            return jsonify(message='Nenhum exercício informado'), 400
 
         for ex in lista:
             obrig = ['cod_treino', 'exercicio', 'serie', 'repeticao', 'intervalo', 'carga']
@@ -358,9 +359,6 @@ def listar_alunos_por_instrutor(id):
     try:
         response = supabase().table('aluno').select("*").eq("Cod_instrutor", id).execute()
 
-        if not response.data:
-            return jsonify(message='Nenhum aluno encontrado'), 404
-
         lista = [{
             'cod_aluno': a.get('cod_aluno'),
             'nome': a.get('nome'),
@@ -368,7 +366,7 @@ def listar_alunos_por_instrutor(id):
             'cpf': a.get('documento'),
             'email': a.get('email'),
             'telefone': a.get('telefone'),
-        } for a in response.data]
+        } for a in (response.data or [])]
 
         return jsonify({'instrutor_id': id, 'alunos': lista}), 200
 
@@ -381,7 +379,7 @@ def listar_alunos_por_instrutor(id):
 @MY_APP.route('/avaliacao/do/instrutor/<int:cod_instrutor>', methods=['POST'])
 def salvar_avaliacao(cod_instrutor):
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
 
         campos = ['cod_aluno', 'data_avaliacao', 'peso', 'altura', 'imc', 'meta']
         for campo in campos:
@@ -420,10 +418,9 @@ def buscar_avaliacoes(cod_aluno):
             .execute()
         )
 
-        if not response.data:
-            return jsonify(message='Nenhuma avaliação encontrada', avaliacoes=[]), 404
-
-        return jsonify(message='Avaliações encontradas', avaliacoes=response.data), 200
+        avaliacoes = response.data or []
+        mensagem = 'Avaliações encontradas' if avaliacoes else 'Nenhuma avaliação encontrada'
+        return jsonify(message=mensagem, avaliacoes=avaliacoes), 200
 
     except Exception as err:
         logger.exception('Erro ao criar exercicio')

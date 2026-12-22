@@ -261,6 +261,41 @@ class RotasMantidasTests(unittest.TestCase):
         self.assertEqual(resposta.status_code, 201)
         self.assertEqual(resposta.get_json()["cod_treino"], 10)
 
+    def test_colecoes_vazias_sao_200_com_lista_vazia(self):
+        casos = [
+            ("GET", "/listar/aluno", "dados"),
+            ("GET", "/listar/instrutor", "dados"),
+            ("GET", "/alunos/do/instrutor/2", "alunos"),
+            ("GET", "/avaliacoes/do/aluno/5", "avaliacoes"),
+        ]
+        for metodo, caminho, chave in casos:
+            with self.subTest(caminho=caminho):
+                resposta = self._chamar(
+                    metodo, caminho, FakeSupabase(), headers=CHAVE)
+                self.assertEqual(resposta.status_code, 200)
+                self.assertEqual(resposta.get_json()[chave], [])
+
+    def test_aluno_sem_treino_e_200_com_lista_vazia(self):
+        fake = FakeSupabase({"aluno": [{"nome": "Aluno"}], "treino": []})
+        resposta = self._chamar(
+            "GET", "/detalhes/treino/aluno/5", fake, headers=CHAVE)
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta.get_json(), [])
+
+    def test_corpo_vazio_nao_vira_500(self):
+        casos = [
+            ("POST", "/inserir/aluno"),
+            ("PUT", "/atualizar/exercicio/9"),
+            ("POST", "/criar/treino/aluno"),
+            ("POST", "/criar/exercicio/treino"),
+            ("POST", "/avaliacao/do/instrutor/2"),
+        ]
+        for metodo, caminho in casos:
+            with self.subTest(caminho=caminho):
+                resposta = self._chamar(
+                    metodo, caminho, FakeSupabase(), json={}, headers=CHAVE)
+                self.assertEqual(resposta.status_code, 400)
+
     def test_criar_exercicio_treino(self):
         fake = FakeSupabase({"exercicio": []})
         corpo = {"exercicios": [{"cod_treino": 10, "exercicio": "Supino",
