@@ -1,5 +1,5 @@
-from flask import Flask, jsonify
-from flask_jwt_extended import JWTManager
+from flask import Flask
+import logging
 from controller.supabase_aluno_controller import MY_APP  # Certifique-se de que o import está correto
 import os
 
@@ -14,16 +14,11 @@ def create_app():
         # Configuração do JSON
         app.json.sort_keys = False  # Desativa a ordem alfabética de exibição do JSON
 
-        # Configuração da chave secreta para JWT
-        app.config["JWT_SECRET_KEY"] = os.environ["JWT_SECRET_KEY"]
-        jwt = JWTManager(app)  # Inicializando o gerenciador de JWT
-
         return app
 
-    except Exception as err:
-        # Em caso de erro, criar uma resposta adequada
-        print(f"Erro: {str(err)}")
-        return jsonify({"message": f"Erro interno: {str(err)}"}), 500
+    except Exception:
+        logging.getLogger(__name__).exception("Falha ao criar a aplicacao Flask")
+        raise
 
 # A aplicação Flask é criada com a função `create_app`
 app = create_app()
