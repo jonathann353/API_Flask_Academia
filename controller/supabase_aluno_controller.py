@@ -8,7 +8,6 @@ from random import randint
 import os
 import re
 import sys
-import time
 
 MY_APP = Blueprint('MY_APP', __name__)
 
@@ -112,27 +111,6 @@ def listar_Instrutor():
         return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
-@MY_APP.route('/inserir/instrutor', methods=['POST'])
-def inserir_Instrutor():
-    try:
-        instrutor = request.json
-        campos_obrigatorios = ['nome', 'num_confef', 'telefone', 'funcao']
-        valido, mensagem = validar_campos(campos_obrigatorios, instrutor)
-        if not valido:
-            return jsonify(message=mensagem), 400
-
-        response = supabase().table('instrutor').insert({
-            'nome': instrutor["nome"],
-            'num_confef': instrutor["num_confef"],
-            'telefone': instrutor["telefone"],
-            'funcao': instrutor["funcao"]
-        }).execute()
-        return jsonify({'message': 'Instrutor inserido com sucesso'}), 200
-    except Exception as err:
-        logger.exception('Erro interno na rota %s', request.path)
-        return jsonify({'message': 'Erro interno do servidor'}), 500
-
-
 @MY_APP.route('/inserir/aluno', methods=['POST'])
 def inserir_Aluno():
     try:
@@ -208,45 +186,6 @@ def buscar_Aluno(id):
             return jsonify(mensagem='Aluno encontrado', dados=aluno), 200
 
         return jsonify(message="Aluno não encontrado"), 404
-
-    except Exception as err:
-        logger.exception('Erro interno na rota %s', request.path)
-        return jsonify({'message': 'Erro interno do servidor'}), 500
-
-# Rota "/detalhes/aluno/e/instrutores/id"
-@MY_APP.route('/detalhes/aluno/e/instrutores/<int:id>', methods=['GET'])
-def detalhes_Aluno_e_Instrutores(id):
-    try:
-        response_aluno = supabase().table('aluno').select("*").eq("cod_aluno", id).execute()
-        
-        if not response_aluno.data:
-            return jsonify(message='Aluno não encontrado'), 404
-
-        aluno = response_aluno.data[0]
-        cod_instrutor = aluno.get("Cod_instrutor")
-
-        instrutor = {}
-        if cod_instrutor:
-            response_instrutor = (
-                supabase().table('instrutor')
-                .select("nome, funcao")
-                .eq("cod_instrutor", cod_instrutor)
-                .execute()
-            )
-            if response_instrutor.data:
-                instrutor = response_instrutor.data[0]
-
-        return jsonify({
-            'nome_aluno': aluno['nome'],
-            'sobrenome': aluno['sobrenome'],
-            'cpf_aluno': aluno['documento'],
-            'email_aluno': aluno['email'],
-            'telefone_aluno': aluno['telefone'],
-            'instrutor': {
-                'nome_instrutor': instrutor.get('nome', 'Não informado'),
-                'funcao_instrutor': instrutor.get('funcao', 'Não informado')
-            }
-        }), 200
 
     except Exception as err:
         logger.exception('Erro interno na rota %s', request.path)
@@ -346,92 +285,6 @@ def atualizar_exercicio(cod_exercicio):
     except Exception as err:
         logger.exception('Erro interno na rota %s', request.path)
         return jsonify({'message': 'Erro interno do servidor'}), 500
-
-
-# Atualizar aluno com foto
-@MY_APP.route('/atualizar/aluno/<int:id>', methods=['PUT'])
-def atualizar_Aluno(id):
-    try:
-        nome = request.form.get('nome')
-        sobrenome = request.form.get('sobrenome')
-        email = request.form.get('email')
-        telefone = request.form.get('telefone')
-        Cod_instrutor = request.form.get('Cod_instrutor')
-        status = request.form.get('status')
-
-        foto = request.files.get('foto')
-
-        if not nome or not sobrenome or not email or not telefone or not Cod_instrutor:
-            return jsonify(message='Campos obrigatórios faltando'), 400
-
-        foto_url = None
-        if foto:
-            nome_sanitizado = re.sub(r'[^a-zA-Z0-9_-]', '', nome)
-            ext = foto.filename.rsplit('.', 1)[-1].lower()
-            timestamp = int(time.time())
-        
-            filename = f"{nome_sanitizado}_{timestamp}.{ext}"
-        
-            supabase().storage.from_("foto de perfil aluno").upload(
-                filename,
-                foto.read(),
-                file_options={"content-type": foto.content_type}
-            )
-        
-            # ✔️ CORREÇÃO AQUI
-            foto_url = supabase().storage.from_("foto de perfil aluno").get_public_url(filename)
-
-        update_data = {
-            'nome': nome,
-            'sobrenome': sobrenome,
-            'email': email,
-            'telefone': telefone,
-            'Cod_instrutor': Cod_instrutor,
-            'status': status
-        }
-
-        if foto_url:
-            update_data["foto"] = foto_url
-
-        supabase().table('aluno').update(update_data).eq('cod_aluno', id).execute()
-
-        return jsonify(mensagem='Aluno atualizado', foto=foto_url), 200
-
-    except Exception as err:
-        logger.exception('Erro interno na rota %s', request.path)
-        return jsonify({'message': 'Erro interno do servidor'}), 500
-
-
-# Atualização parcial (PATCH)
-@MY_APP.route('/atualizar/aluno/<int:cod_aluno>', methods=['PATCH'])
-def atualizar_aluno_parcial(cod_aluno):
-    try:
-        data = request.get_json()
-
-        if not data:
-            return jsonify(mensagem="Nenhum dado enviado"), 400
-
-        campos_permitidos = [
-            'nome', 'sobrenome', 'documento', 'email', 'telefone',
-            'Cod_instrutor', 'status', 'data_nascimento', 'sexo',
-            'Cod_plano', 'foto',
-        ]
-        dados_update = {
-            campo: data[campo] for campo in campos_permitidos if campo in data
-        }
-        if not dados_update:
-            return jsonify(mensagem="Nenhum dado valido para atualizar"), 400
-
-        response = supabase().table('aluno').update(dados_update).eq('cod_aluno', cod_aluno).execute()
-
-        if not response.data:
-            return jsonify(mensagem="Aluno não encontrado"), 404
-
-        return jsonify(mensagem="Aluno atualizado", aluno=response.data[0]), 200
-
-    except Exception as err:
-        logger.exception('Erro interno na rota %s', request.path)
-        return jsonify({'erro': 'Erro interno do servidor'}), 500
 
 
 # Criar treino
@@ -575,22 +428,6 @@ def buscar_avaliacoes(cod_aluno):
 
     except Exception as err:
         logger.exception('Erro ao criar exercicio')
-        return jsonify({'message': 'Erro interno do servidor'}), 500
-
-
-# Deletar aluno
-@MY_APP.route('/deletar/aluno/<int:id>', methods=['DELETE'])
-def deletar_Aluno(id):
-    try:
-        response = supabase().table('aluno').delete().eq('cod_aluno', id).execute()
-
-        if response.data:
-            return jsonify(message='Aluno deletado'), 200
-
-        return jsonify(message='Aluno não encontrado'), 404
-
-    except Exception as err:
-        logger.exception('Erro interno na rota %s', request.path)
         return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
