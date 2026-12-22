@@ -31,7 +31,7 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
 
 if not SUPABASE_URL or not SUPABASE_KEY:
-    print("❌ ERRO: SUPABASE_URL ou SUPABASE_KEY não foram definidas!")
+    logging.getLogger(__name__).error("SUPABASE_URL ou SUPABASE_KEY nao foram definidas")
     sys.exit(1)
 
 # -------------------------------------------
@@ -43,13 +43,13 @@ def supabase() -> Client:
     global _supabase
     if _supabase is None:
         _supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-        print("✅ Cliente Supabase inicializado!")
     return _supabase
 
 
 logging.basicConfig(level=logging.WARNING, force=True)
 for _nome in ("httpx", "httpcore", "hpack"):
     logging.getLogger(_nome).setLevel(logging.WARNING)
+logger = logging.getLogger(__name__)
 
 # -------------------------------------------
 # Função utilitária
@@ -122,7 +122,8 @@ def criar_administrador():
 
         return jsonify(message='Administrador criado com sucesso'), 200
     except Exception as err:
-        return jsonify(message=str(err)), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify(message='Erro interno do servidor'), 500
 
 
 @MY_APP.route('/listar/aluno', methods=['GET'])
@@ -148,7 +149,8 @@ def listar_Aluno():
             return jsonify(mensagem='lista de alunos', dados=lista_alunos), 200
         return jsonify(mensagem='Nenhum aluno encontrado', dados=[]), 200
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 @MY_APP.route('/listar/instrutor', methods=['GET'])
 def listar_Instrutor():
@@ -166,7 +168,8 @@ def listar_Instrutor():
             ]
         return jsonify(mensagem='lista de instrutor', dados=lista_instrutor), 200
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 @MY_APP.route('/inserir/instrutor', methods=['POST'])
@@ -186,7 +189,8 @@ def inserir_Instrutor():
         }).execute()
         return jsonify({'message': 'Instrutor inserido com sucesso'}), 200
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 @MY_APP.route('/inserir/aluno', methods=['POST'])
@@ -237,7 +241,8 @@ def inserir_Aluno():
         return jsonify({'message': 'Aluno inserido com sucesso'}), 201
 
     except Exception as err:
-        return jsonify({'erro': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'erro': 'Erro interno do servidor'}), 500
 
 
 @MY_APP.route('/busca/aluno/<int:id>', methods=['GET'])
@@ -265,7 +270,8 @@ def buscar_Aluno(id):
         return jsonify(message="Aluno não encontrado"), 404
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 # Rota "/detalhes/aluno/e/instrutores/id"
 @MY_APP.route('/detalhes/aluno/e/instrutores/<int:id>', methods=['GET'])
@@ -303,7 +309,8 @@ def detalhes_Aluno_e_Instrutores(id):
         }), 200
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 # Rota "/detalhes/treino/aluno/id"
@@ -369,7 +376,8 @@ def detalhes_Treino_Aluno(id):
         return jsonify(resultado), 200
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 # Atualizar exercício
@@ -396,7 +404,8 @@ def atualizar_exercicio(cod_exercicio):
             return jsonify({'message': 'Exercício não encontrado'}), 404
 
     except Exception as err:
-        return jsonify({'message': f'Erro ao atualizar exercício: {str(err)}'}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 # Atualizar aluno com foto
@@ -449,7 +458,8 @@ def atualizar_Aluno(id):
         return jsonify(mensagem='Aluno atualizado', foto=foto_url), 200
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 # Atualização parcial (PATCH)
@@ -461,7 +471,18 @@ def atualizar_aluno_parcial(cod_aluno):
         if not data:
             return jsonify(mensagem="Nenhum dado enviado"), 400
 
-        response = supabase().table('aluno').update(data).eq('cod_aluno', cod_aluno).execute()
+        campos_permitidos = [
+            'nome', 'sobrenome', 'documento', 'email', 'telefone',
+            'Cod_instrutor', 'status', 'data_nascimento', 'sexo',
+            'Cod_plano', 'foto',
+        ]
+        dados_update = {
+            campo: data[campo] for campo in campos_permitidos if campo in data
+        }
+        if not dados_update:
+            return jsonify(mensagem="Nenhum dado valido para atualizar"), 400
+
+        response = supabase().table('aluno').update(dados_update).eq('cod_aluno', cod_aluno).execute()
 
         if not response.data:
             return jsonify(mensagem="Aluno não encontrado"), 404
@@ -469,7 +490,8 @@ def atualizar_aluno_parcial(cod_aluno):
         return jsonify(mensagem="Aluno atualizado", aluno=response.data[0]), 200
 
     except Exception as err:
-        return jsonify({'erro': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'erro': 'Erro interno do servidor'}), 500
 
 
 # Criar treino
@@ -506,7 +528,8 @@ def criar_treino_aluno():
         return jsonify(message="Treino criado", cod_treino=cod_treino), 201
 
     except Exception as err:
-        return jsonify(message=f"Erro: {e}"), 500
+        logger.exception('Erro ao criar treino')
+        return jsonify(message='Erro interno do servidor'), 500
 
 
 # Criar exercícios
@@ -534,7 +557,8 @@ def criar_exercicio_treino():
         return jsonify(message="Exercícios criados"), 201
 
     except Exception as err:
-        return jsonify(message=f"Erro: {e}"), 500
+        logger.exception('Erro ao criar treino')
+        return jsonify(message='Erro interno do servidor'), 500
 
 
 @MY_APP.route('/alunos/do/instrutor/<int:id>', methods=['GET'])
@@ -557,7 +581,8 @@ def listar_alunos_por_instrutor(id):
         return jsonify({'instrutor_id': id, 'alunos': lista}), 200
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 # Avaliação física
@@ -587,7 +612,8 @@ def salvar_avaliacao(cod_instrutor):
         return jsonify({'message': 'Avaliação salva', 'avaliacao': response.data}), 201
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 # Buscar avaliações
@@ -608,7 +634,8 @@ def buscar_avaliacoes(cod_aluno):
         return jsonify(message='Avaliações encontradas', avaliacoes=response.data), 200
 
     except Exception as err:
-        return jsonify({'message': f'Erro: {str(err)}'}), 500
+        logger.exception('Erro ao criar exercicio')
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 # Deletar aluno
@@ -623,7 +650,8 @@ def deletar_Aluno(id):
         return jsonify(message='Aluno não encontrado'), 404
 
     except Exception as err:
-        return jsonify({'message': f'Erro ao deletar: {str(err)}'}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 # Login
@@ -652,7 +680,8 @@ def login_user():
         return jsonify({'access_token': access_token}), 200
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 # Registrar usuário
@@ -689,7 +718,8 @@ def register_user():
         return jsonify({'message': 'Usuário criado'}), 200
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 @MY_APP.route('/logado', methods=['GET'])
@@ -699,7 +729,8 @@ def protected():
         user = get_jwt_identity()
         return jsonify(f'Logado como: {user}'), 200
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 @MY_APP.route('/agendamento/do/instrutor/<int:cod_instrutor>', methods=['POST'])
 def salvar_agendamento(cod_instrutor):
@@ -726,7 +757,8 @@ def salvar_agendamento(cod_instrutor):
         return jsonify({'message': 'Agendamento salvo', 'agendamento': response.data}), 201
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 @MY_APP.route('/agendamentos', methods=['GET'])
 def listar_agendamentos():
@@ -772,14 +804,13 @@ def listar_agendamentos():
         return jsonify(eventos), 200
 
     except Exception as err:
-        print("❌ Erro listar_agendamentos:", str(err))
-        return jsonify({'message': str(err)}), 500
+        logger.exception("Erro ao listar agendamentos")
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 @MY_APP.route('/agendamentos/<int:cod_agendamento>/editar', methods=['POST'])
 def editar_agendamento(cod_agendamento):
     try:
         data = request.get_json()
-        print("📥 Dados recebidos:", data)
 
         payload = {}
         if 'data' in data:
@@ -802,8 +833,8 @@ def editar_agendamento(cod_agendamento):
         return jsonify({'message': 'Agendamento atualizado', 'agendamento': response.data}), 200
 
     except Exception as err:
-        print("❌ Erro editar_agendamento:", str(err))
-        return jsonify({'message': str(err)}), 500
+        logger.exception("Erro ao editar agendamento %s", cod_agendamento)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 @MY_APP.route('/agendamentos/<int:cod_agendamento>/cancelar', methods=['POST'])
@@ -817,8 +848,8 @@ def cancelar_agendamento(cod_agendamento):
         return jsonify({'message': 'Agendamento cancelado'}), 200
 
     except Exception as err:
-        print("❌ Erro cancelar_agendamento:", str(err))
-        return jsonify({'message': str(err)}), 500
+        logger.exception("Erro ao cancelar agendamento %s", cod_agendamento)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 
 @MY_APP.route('/bloqueio/do/instrutor/<int:cod_instrutor>', methods=['POST'])
@@ -844,7 +875,8 @@ def bloquear_horario(cod_instrutor):
         return jsonify({'message': 'Horário bloqueado', 'bloqueio': response.data}), 201
 
     except Exception as err:
-        return jsonify({'message': str(err)}), 500
+        logger.exception('Erro interno na rota %s', request.path)
+        return jsonify({'message': 'Erro interno do servidor'}), 500
 
 # =============================================================
 # FUNÇÕES AUXILIARES

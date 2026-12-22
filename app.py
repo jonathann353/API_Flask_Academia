@@ -1,4 +1,5 @@
-from flask import Flask, jsonify
+from flask import Flask
+import logging
 from flask_jwt_extended import JWTManager
 from controller.supabase_aluno_controller import MY_APP  # Certifique-se de que o import está correto
 import os
@@ -20,10 +21,9 @@ def create_app():
 
         return app
 
-    except Exception as err:
-        # Em caso de erro, criar uma resposta adequada
-        print(f"Erro: {str(err)}")
-        return jsonify({"message": f"Erro interno: {str(err)}"}), 500
+    except Exception:
+        logging.getLogger(__name__).exception("Falha ao criar a aplicacao Flask")
+        raise
 
 # A aplicação Flask é criada com a função `create_app`
 app = create_app()
